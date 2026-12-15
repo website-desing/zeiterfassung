@@ -44,13 +44,17 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .nav button{border-color:#fff;color:#fff;padding:0 14px}
 .inst{margin-inline-start:auto;background:var(--acc);border-color:var(--acc)!important}
 .nav .lbl{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:clamp(22px,3.4vw,30px);margin-inline-start:6px}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:20px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-top:20px}
 .kpis div{border-top:3px solid var(--acc);padding-top:8px}
 .kpis span{color:#bdbdbd}
 .kpis span{display:block;font-size:14px;font-weight:600}
 .kpis .big{font-size:clamp(30px,5vw,48px)}
 .status{font-size:13px;margin-top:14px;color:#bdbdbd}
 @media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.seg{display:flex;border:2px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;min-height:40px;padding:0;font-weight:600}
+.seg button+button{border-inline-start:2px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
 </style>
 <header class="hero">
  <div class="wrap">
@@ -73,6 +77,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
    <div><span>Fahrt</span><b class="big" id="k-f">0:00</b></div>
    <div><span>Gesamt</span><b class="big" id="k-g">0:00</b></div>
    <div><span id="k-dl">Ø Arbeit pro Tag</span><b class="big" id="k-d">0:00</b></div>
+   <div><span>Kilometer</span><b class="big" id="k-km">0</b></div>
+   <div><span>Kundenbesuche</span><b class="big" id="k-ku">0</b></div>
   </div>
   <p class="status" id="status">Deine Einträge werden nur auf diesem Gerät gespeichert.</p>
  </div>
@@ -113,6 +119,10 @@ input:focus{border-color:var(--acc)}
     <label>Fahrzeit<input id="fahrt" inputmode="decimal" placeholder="0:45" autocomplete="off"></label>
    </div>
    <p class="hint">Stunden als 7:30 oder 7,5 eingeben. Mehrere Einträge am selben Tag werden addiert.</p>
+   <div class="two">
+    <label>Gefahrene km<input id="km" inputmode="decimal" placeholder="85" autocomplete="off"></label>
+    <div style="display:grid;gap:4px"><span style="font-weight:600;font-size:14px" id="ku-l">Kunden besucht</span><div class="seg" role="group" aria-labelledby="ku-l" id="ku"><button type="button" data-k="0" aria-pressed="true">0</button><button type="button" data-k="1" aria-pressed="false">1</button><button type="button" data-k="2" aria-pressed="false">2</button><button type="button" data-k="3" aria-pressed="false">3</button><button type="button" data-k="4" aria-pressed="false">4</button></div></div>
+   </div>
    <label>Notiz (optional)<input id="notiz" maxlength="120" placeholder="z. B. Kunde Erfurt" autocomplete="off"></label>
    <div class="btns">
     <button class="primary" id="save" type="submit">Speichern</button>
@@ -139,6 +149,7 @@ input:focus{border-color:var(--acc)}
 .cards .big{font-size:clamp(32px,5vw,46px);display:block}
 .cards small{display:block;font-size:13px;color:#ffd9dc}
 .cards .f{font-size:17px;font-weight:600;margin-top:4px}
+.cards .x{font-size:15px;font-weight:600}
 </style>
 <section class="avg" aria-labelledby="h-avg">
  <div class="wrap">
@@ -186,12 +197,14 @@ const MONL=['Januar','Februar','März','April','Mai','Juni','Juli','August','Sep
 const WD=['Mo','Di','Mi','Do','Fr','Sa','So'];
 const monday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
 const isoWeek=d=>{const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);const y=t.getUTCFullYear();return[y,Math.ceil(((t-Date.UTC(y,0,1))/864e5+1)/7)]};
+const fmtKmU=n=>fkm(n)+' km';
+const fkm=n=>(Math.round((n||0)*10)/10).toLocaleString('de-DE');
 const newId=()=>'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 const LK='zeiterfassung-v1';
 const loadLocal=()=>{try{const a=JSON.parse(localStorage.getItem(LK)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}};
 const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify([...entries.values()]))}catch(e){}};
-const clean=x=>({id:String(x.id),datum:String(x.datum||''),arbeit:Number(x.arbeit)||0,fahrt:Number(x.fahrt)||0,notiz:String(x.notiz||''),ts:Number(x.ts)||0});
+const clean=x=>({id:String(x.id),datum:String(x.datum||''),arbeit:Number(x.arbeit)||0,fahrt:Number(x.fahrt)||0,notiz:String(x.notiz||''),km:Number(x.km)||0,kunden:Number(x.kunden)||0,ts:Number(x.ts)||0});
 
 let entries=new Map(loadLocal().map(x=>[x.id,clean(x)]));
 let view='woche',anchor=new Date(),editId=null,armed=null;
@@ -213,9 +226,9 @@ function shift(dir){
 }
 function groups(key){
  const g=new Map();
- for(const e of entries.values()){if(!e.datum)continue;const k=key(pd(e.datum));const o=g.get(k)||{a:0,f:0};o.a+=e.arbeit;o.f+=e.fahrt;g.set(k,o)}
- let a=0,f=0;g.forEach(o=>{a+=o.a;f+=o.f});const n=g.size;
- return{n,a:n?a/n:0,f:n?f/n:0};
+ for(const e of entries.values()){if(!e.datum)continue;const k=key(pd(e.datum));const o=g.get(k)||{a:0,f:0,km:0,ku:0};o.a+=e.arbeit;o.f+=e.fahrt;o.km+=e.km;o.ku+=e.kunden;g.set(k,o)}
+ let a=0,f=0,km=0,ku=0;g.forEach(o=>{a+=o.a;f+=o.f;km+=o.km;ku+=o.ku});const n=g.size;
+ return{n,a:n?a/n:0,f:n?f/n:0,km:n?km/n:0,ku:n?ku/n:0};
 }
 
 function render(){
@@ -226,6 +239,7 @@ function render(){
  let A=0,F=0;const days=new Set();inR.forEach(e=>{A+=e.arbeit;F+=e.fahrt;if(e.arbeit>0)days.add(e.datum)});
  $('#k-a').textContent=fmt(A);$('#k-f').textContent=fmt(F);$('#k-g').textContent=fmt(A+F);
  $('#k-d').textContent=fmt(days.size?A/days.size:0);
+ let KM=0,KU=0;inR.forEach(e=>{KM+=e.km;KU+=e.kunden});$('#k-km').textContent=fmtKmU(KM);$('#k-ku').textContent=String(KU);
  $('#k-dl').textContent='Ø Arbeit pro Arbeitstag ('+days.size+')';
 
  // Balken
@@ -240,13 +254,13 @@ function render(){
 
  // Durchschnitte
  const w=groups(d=>isoWeek(d).join('-')),mo=groups(d=>d.getFullYear()+'-'+d.getMonth()),y=groups(d=>d.getFullYear()),t=groups(d=>ymd(d));
- const card=(h,o,unit)=>`<div><h3>${h}</h3><b class="big">${fmt(o.a)}</b><small>Arbeit pro ${unit}</small><div class="f">${fmt(o.f)} Fahrt</div><small>aus ${o.n} ${o.n===1?unit:unit+(unit==='Monat'||unit==='Tag'?'en':unit==='Jahr'?'en':'n')} </small></div>`;
+ const card=(h,o,unit)=>`<div><h3>${h}</h3><b class="big">${fmt(o.a)}</b><small>Arbeit pro ${unit}</small><div class="f">${fmt(o.f)} Fahrt</div><div class="x">${fkm(o.km)} km · ${(Math.round(o.ku*10)/10).toLocaleString('de-DE')} Kunden</div><small>aus ${o.n} ${o.n===1?unit:unit+(unit==='Monat'||unit==='Tag'?'en':unit==='Jahr'?'en':'n')} </small></div>`;
  $('#cards').innerHTML=[card('Wochenschnitt',w,'Woche'),card('Monatsschnitt',mo,'Monat'),card('Jahresschnitt',y,'Jahr'),card('Tagesschnitt',t,'Tag')].join('');
 
  // Liste
  const L=$('#list');
  if(!inR.length){L.innerHTML='<p class="empty">Keine Einträge in diesem Zeitraum.</p>'}
- else L.innerHTML=`<table class="stack"><thead><tr><th>Datum</th><th>Arbeit</th><th>Fahrt</th><th>Notiz</th><th></th></tr></thead><tbody>${inR.map(e=>{const d=pd(e.datum);return`<tr><td>${WD[(d.getDay()+6)%7]}, ${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}</td><td class="n">${fmt(e.arbeit)}</td><td class="n">${fmt(e.fahrt)}</td><td>${esc(e.notiz)}</td><td class="act"><button data-ed="${esc(e.id)}">Bearbeiten</button><button data-del="${esc(e.id)}" class="${armed===e.id?'warn':''}">${armed===e.id?'Wirklich löschen?':'Löschen'}</button></td></tr>`}).join('')}</tbody></table>`;
+ else L.innerHTML=`<table class="stack"><thead><tr><th>Datum</th><th>Arbeit</th><th>Fahrt</th><th>km</th><th>Kunden</th><th>Notiz</th><th></th></tr></thead><tbody>${inR.map(e=>{const d=pd(e.datum);return`<tr><td>${WD[(d.getDay()+6)%7]}, ${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}</td><td class="n">${fmt(e.arbeit)}</td><td class="n">${fmt(e.fahrt)}</td><td class="n">${e.km?fkm(e.km):''}</td><td class="n">${e.kunden||''}</td><td>${esc(e.notiz)}</td><td class="act"><button data-ed="${esc(e.id)}">Bearbeiten</button><button data-del="${esc(e.id)}" class="${armed===e.id?'warn':''}">${armed===e.id?'Wirklich löschen?':'Löschen'}</button></td></tr>`}).join('')}</tbody></table>`;
 }
 
 async function put(e){
@@ -257,21 +271,26 @@ async function remove(id){
  entries.delete(id);render();
  saveLocal();
 }
-function resetForm(){editId=null;$('#arbeit').value='';$('#fahrt').value='';$('#notiz').value='';$('#save').textContent='Speichern';$('#cancel').hidden=true}
+function setKu(n){kuSel=n;document.querySelectorAll('#ku button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.k===n)))}
+let kuSel=0;
+function resetForm(){editId=null;$('#arbeit').value='';$('#fahrt').value='';$('#km').value='';setKu(0);$('#notiz').value='';$('#save').textContent='Speichern';$('#cancel').hidden=true}
 
 $('#datum').value=ymd(new Date());
 $('#f').addEventListener('submit',ev=>{
  ev.preventDefault();
  const datum=$('#datum').value,a=parseDur($('#arbeit').value),f=parseDur($('#fahrt').value);
+ const kmRaw=$('#km').value.trim().replace(',','.'),km=kmRaw?Number(kmRaw):0;
  const msg=$('#msg');
  if(!datum){msg.textContent='Bitte ein Datum wählen.';return}
  if(isNaN(a)||isNaN(f)){msg.textContent='Zeit bitte als 7:30 oder 7,5 eingeben (max. 24 h).';return}
- if(!a&&!f){msg.textContent='Bitte Arbeits- oder Fahrzeit eintragen.';return}
+ if(isNaN(km)||km<0||km>5000){msg.textContent='Kilometer bitte als Zahl eingeben, z. B. 85 oder 85,5.';return}
+ if(!a&&!f&&!km&&!kuSel){msg.textContent='Bitte mindestens einen Wert eintragen.';return}
  const old=editId&&entries.get(editId);
- put({id:editId||newId(),datum,arbeit:a,fahrt:f,notiz:$('#notiz').value.trim().slice(0,120),ts:old?old.ts:Date.now()});
- msg.textContent=(old?'Geändert: ':'Gespeichert: ')+fmt(a)+' Arbeit, '+fmt(f)+' Fahrt';
+ put({id:editId||newId(),datum,arbeit:a,fahrt:f,notiz:$('#notiz').value.trim().slice(0,120),km:Math.round(km*10)/10,kunden:kuSel,ts:old?old.ts:Date.now()});
+ msg.textContent=(old?'Geändert: ':'Gespeichert: ')+fmt(a)+' Arbeit, '+fmt(f)+' Fahrt'+(km?', '+fkm(km)+' km':'')+(kuSel?', '+kuSel+(kuSel===1?' Kunde':' Kunden'):'');
  anchor=pd(datum);resetForm();render();$('#arbeit').focus();
 });
+$('#ku').addEventListener('click',ev=>{const b=ev.target.closest('[data-k]');if(b)setKu(+b.dataset.k)});
 $('#cancel').addEventListener('click',()=>{resetForm();$('#msg').textContent=''});
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.v;render()}));
 $('#prev').addEventListener('click',()=>shift(-1));
@@ -279,13 +298,13 @@ $('#next').addEventListener('click',()=>shift(1));
 $('#heute').addEventListener('click',()=>{anchor=new Date();render()});
 $('#list').addEventListener('click',ev=>{
  const ed=ev.target.closest('[data-ed]'),dl=ev.target.closest('[data-del]');
- if(ed){const e=entries.get(ed.dataset.ed);if(!e)return;editId=e.id;$('#datum').value=e.datum;$('#arbeit').value=e.arbeit?fmt(e.arbeit):'';$('#fahrt').value=e.fahrt?fmt(e.fahrt):'';$('#notiz').value=e.notiz;$('#save').textContent='Änderung speichern';$('#cancel').hidden=false;$('#msg').textContent='';$('#h-form').scrollIntoView({behavior:'smooth'});$('#arbeit').focus({preventScroll:true})}
+ if(ed){const e=entries.get(ed.dataset.ed);if(!e)return;editId=e.id;$('#datum').value=e.datum;$('#arbeit').value=e.arbeit?fmt(e.arbeit):'';$('#fahrt').value=e.fahrt?fmt(e.fahrt):'';$('#notiz').value=e.notiz;$('#km').value=e.km?fkm(e.km):'';setKu(e.kunden||0);$('#save').textContent='Änderung speichern';$('#cancel').hidden=false;$('#msg').textContent='';$('#h-form').scrollIntoView({behavior:'smooth'});$('#arbeit').focus({preventScroll:true})}
  if(dl){const id=dl.dataset.del;if(armed===id){armed=null;remove(id)}else{armed=id;render();setTimeout(()=>{if(armed===id){armed=null;render()}},4000)}}
 });
 $('#csv').addEventListener('click',async()=>{
  const h=m=>(m/60).toFixed(2).replace('.',',');
  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
- const csv='Datum;Arbeit (h);Fahrt (h);Notiz\n'+[...entries.values()].sort((x,y)=>x.datum.localeCompare(y.datum)).map(e=>[e.datum,h(e.arbeit),h(e.fahrt),q(e.notiz)].join(';')).join('\n');
+ const csv='Datum;Arbeit (h);Fahrt (h);Kilometer;Kunden;Notiz\n'+[...entries.values()].sort((x,y)=>x.datum.localeCompare(y.datum)).map(e=>[e.datum,h(e.arbeit),h(e.fahrt),String(e.km).replace('.',','),e.kunden,q(e.notiz)].join(';')).join('\n');
  const box=$('#csvbox');
  try{await navigator.clipboard.writeText(csv);box.innerHTML='<p class="msg">CSV kopiert – zum Sichern z. B. in eine Notiz oder Excel einfügen.</p>'}
  catch(e){box.innerHTML='<p class="msg">Kopieren nicht möglich – Text unten markieren und kopieren:</p><textarea readonly></textarea>';box.querySelector('textarea').value=csv}
@@ -296,14 +315,15 @@ render();
 $('#imp').addEventListener('change',async ev=>{
  const file=ev.target.files[0];if(!file)return;const box=$('#csvbox');
  try{
-  const txt=await file.text();let n=0;
-  const have=new Set([...entries.values()].map(e=>e.datum+'|'+e.arbeit+'|'+e.fahrt+'|'+e.notiz));
+  const txt=await file.text();let n=0;const neu=/Kilometer/.test(txt.split(/\r?\n/)[0]||'');
+  const have=new Set([...entries.values()].map(e=>e.datum+'|'+e.arbeit+'|'+e.fahrt+'|'+e.km+'|'+e.kunden+'|'+e.notiz));
   txt.split(/\r?\n/).slice(1).forEach(line=>{
-   if(!line.trim())return;const m=line.match(/^(\d{4}-\d{2}-\d{2});([^;]*);([^;]*);?(.*)$/);if(!m)return;
+   if(!line.trim())return;const m=neu?line.match(/^(\d{4}-\d{2}-\d{2});([^;]*);([^;]*);([^;]*);([^;]*);?(.*)$/):line.match(/^(\d{4}-\d{2}-\d{2});([^;]*);([^;]*);?(.*)$/);if(!m)return;
+   const km=neu?Math.round((parseFloat(m[4].replace(',','.'))||0)*10)/10:0,ku=neu?Math.min(4,Math.max(0,parseInt(m[5])||0)):0,nz=neu?m[6]:m[4];
    const h=v=>Math.round((parseFloat(String(v).replace(',','.'))||0)*60);
-   let notiz=m[4].trim();if(notiz.startsWith('"')&&notiz.endsWith('"'))notiz=notiz.slice(1,-1).replace(/""/g,'"');
-   const e={id:newId(),datum:m[1],arbeit:h(m[2]),fahrt:h(m[3]),notiz:notiz.slice(0,120),ts:Date.now()+n};
-   const k=e.datum+'|'+e.arbeit+'|'+e.fahrt+'|'+e.notiz;if(have.has(k))return;have.add(k);entries.set(e.id,e);n++;
+   let notiz=nz.trim();if(notiz.startsWith('"')&&notiz.endsWith('"'))notiz=notiz.slice(1,-1).replace(/""/g,'"');
+   const e={id:newId(),datum:m[1],arbeit:h(m[2]),fahrt:h(m[3]),notiz:notiz.slice(0,120),km,kunden:ku,ts:Date.now()+n};
+   const k=e.datum+'|'+e.arbeit+'|'+e.fahrt+'|'+e.km+'|'+e.kunden+'|'+e.notiz;if(have.has(k))return;have.add(k);entries.set(e.id,e);n++;
   });
   saveLocal();render();box.innerHTML='';const p=document.createElement('p');p.className='msg';p.textContent=n+' Einträge importiert (doppelte übersprungen).';box.appendChild(p);
  }catch(e){box.innerHTML='<p class="msg">Datei konnte nicht gelesen werden.</p>'}
