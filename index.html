@@ -97,15 +97,19 @@ input:focus{border-color:var(--acc)}
 .primary{background:var(--acc);border-color:var(--acc);color:#fff}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 .msg{font-size:14px;min-height:1.4em;margin:0;color:var(--acc);font-weight:600}
-.legend{display:flex;gap:18px;font-size:14px;color:var(--mute);margin:-6px 0 12px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--mute);margin:-6px 0 12px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-inline-end:6px;vertical-align:-1px}
 .rows{display:grid;gap:4px}
-.row{display:grid;grid-template-columns:4.6em minmax(0,1fr) 5.2em;gap:10px;align-items:center;font-size:14px}
+.row{display:grid;grid-template-columns:4.6em minmax(0,1fr) 7.6em;gap:10px;align-items:center;font-size:14px}
 .row span{color:var(--mute)}
 .row b{text-align:end;font-variant-numeric:tabular-nums}
 .bar{display:flex;height:20px;background:var(--card);border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%}
 .ia{background:var(--acc)}.if{background:var(--drv)}
+:root{--over:light-dark(#b35c00,#ffb020);--under:light-dark(#1d5fc4,#6fa8ff)}
+.io{background:var(--over)}
+.bar.over{outline:3px solid var(--over);outline-offset:-1px}
+.row b em{font-style:normal;color:var(--over);margin-inline-start:6px}.row b em.u{color:var(--under)}.iu{background:var(--under)}
 .row.today span{color:var(--ink);font-weight:600}
 .dense .bar{height:12px}.dense .row{font-size:13px}
 </style>
@@ -144,7 +148,7 @@ input:focus{border-color:var(--acc)}
  </section>
  <section aria-labelledby="h-chart">
   <h2 id="h-chart">Verlauf</h2>
-  <div class="legend"><span><i class="ia"></i>Arbeit</span><span><i class="if"></i>Fahrt</span></div>
+  <div class="legend"><span><i class="ia"></i>Arbeit</span><span><i class="if"></i>Fahrt</span><span><i class="io"></i>über 8 Std.</span><span><i class="iu"></i>unter 8 Std.</span></div>
   <div class="rows" id="rows"></div>
  </section>
 </main>
@@ -260,9 +264,15 @@ function render(){
  else if(view==='monat'){const n=new Date(r.s.getFullYear(),r.s.getMonth()+1,0).getDate();for(let i=1;i<=n;i++){const d=new Date(r.s.getFullYear(),r.s.getMonth(),i);const k=ymd(d);b.push({l:WD[(d.getDay()+6)%7]+' '+i+'.',m:x=>x.datum===k,t:k===today})}}
  else{for(let i=0;i<12;i++){const p=r.s.getFullYear()+'-'+pad(i+1);b.push({l:MON[i],m:x=>x.datum.startsWith(p),t:today.startsWith(p)})}}
  b.forEach(x=>{x.a=0;x.f=0;inR.forEach(e=>{if(x.m(e)){x.a+=e.arbeit;x.f+=e.fahrt}})});
- const max=Math.max(1,...b.map(x=>x.a+x.f));
+ // Tagesbalken (Woche/Monat) sind auf 8 Std. begrenzt; was darüber liegt, wird als Überstunden markiert.
+ const LIM=8*60,day=view!=='jahr';
+ // Saldo je Tag mit Eintrag: über 8 Std. = plus, darunter = minus. Tage ohne Eintrag zählen nicht.
+ if(!day){b.forEach(x=>{x.o=0;const p=new Map();inR.forEach(e=>{if(x.m(e))p.set(e.datum,(p.get(e.datum)||0)+e.arbeit+e.fahrt)});p.forEach(v=>{x.o+=v-LIM})})}
+ else b.forEach(x=>{x.o=x.a+x.f?x.a+x.f-LIM:0});
+ const max=day?LIM:Math.max(1,...b.map(x=>x.a+x.f));
  const rows=$('#rows');rows.classList.toggle('dense',view==='monat');
- rows.innerHTML=b.map(x=>`<div class="row${x.t?' today':''}"><span>${esc(x.l)}</span><div class="bar" title="Arbeit ${fmt(x.a)} · Fahrt ${fmt(x.f)}"><i class="ia" style="width:${x.a/max*100}%"></i><i class="if" style="width:${x.f/max*100}%"></i></div><b>${x.a+x.f?fmt(x.a+x.f):'–'}</b></div>`).join('');
+ rows.innerHTML=b.map(x=>{const tot=x.a+x.f,k=tot>max?max/tot:1,wa=x.a*k,wf=x.f*k;const ot=x.o>0?`<em>+${fmt(x.o)}</em>`:x.o<0?`<em class="u">−${fmt(-x.o)}</em>`:'';
+  return`<div class="row${x.t?' today':''}"><span>${esc(x.l)}</span><div class="bar${day&&x.o>0?' over':''}" title="Arbeit ${fmt(x.a)} · Fahrt ${fmt(x.f)}${x.o>0?' · über 8 Std.: '+fmt(x.o):x.o<0?' · unter 8 Std.: '+fmt(-x.o):''}"><i class="ia" style="width:${wa/max*100}%"></i><i class="if" style="width:${wf/max*100}%"></i></div><b>${x.a+x.f?fmt(x.a+x.f):'–'}${ot}</b></div>`}).join('');
 
  // Durchschnitte
  const w=groups(d=>isoWeek(d).join('-')),mo=groups(d=>d.getFullYear()+'-'+d.getMonth()),y=groups(d=>d.getFullYear()),t=groups(d=>ymd(d));
