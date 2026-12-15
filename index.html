@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Arbeits- und Fahrzeit</title>
+<meta name="theme-color" content="#0d0d0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Zeiten">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0d0d);--ink:light-dark(#0d0d0d,#f2f2f2);--mute:light-dark(#666,#a0a0a0);--line:light-dark(#e3e3e3,#2a2a2a);--acc:#e3061a;--drv:light-dark(#0d0d0d,#f2f2f2);--card:light-dark(#f2f2f2,#1c1c1c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,40px)}
+body{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border:2px solid currentColor;background:transparent;border-radius:6px;cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.hero{background:#0d0d0d;color:#fff;padding:calc(28px + env(safe-area-inset-top)) 0 32px;border-bottom:8px solid var(--acc)}
+.hero h1{font-size:clamp(34px,6vw,52px)}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{border-color:#fff;color:#fff}
+.tabs button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.nav{display:flex;align-items:center;gap:8px;margin-top:22px;flex-wrap:wrap}
+.nav button{border-color:#fff;color:#fff;padding:0 14px}
+.inst{margin-inline-start:auto;background:var(--acc);border-color:var(--acc)!important}
+.nav .lbl{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:clamp(22px,3.4vw,30px);margin-inline-start:6px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:20px}
+.kpis div{border-top:3px solid var(--acc);padding-top:8px}
+.kpis span{color:#bdbdbd}
+.kpis span{display:block;font-size:14px;font-weight:600}
+.kpis .big{font-size:clamp(30px,5vw,48px)}
+.status{font-size:13px;margin-top:14px;color:#bdbdbd}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<header class="hero">
+ <div class="wrap">
+  <div class="top">
+   <h1>Arbeits- &amp; Fahrzeit</h1>
+   <div class="tabs" role="group" aria-label="Zeitraum">
+    <button id="t-woche" data-v="woche" aria-pressed="true">Woche</button>
+    <button id="t-monat" data-v="monat" aria-pressed="false">Monat</button>
+    <button id="t-jahr" data-v="jahr" aria-pressed="false">Jahr</button>
+   </div>
+  </div>
+  <div class="nav">
+   <button id="prev" aria-label="Vorheriger Zeitraum">←</button>
+   <button id="next" aria-label="Nächster Zeitraum">→</button>
+   <button id="heute">Heute</button>
+   <span class="lbl" id="lbl"></span>
+  </div>
+  <div class="kpis">
+   <div><span>Arbeit</span><b class="big" id="k-a">0:00</b></div>
+   <div><span>Fahrt</span><b class="big" id="k-f">0:00</b></div>
+   <div><span>Gesamt</span><b class="big" id="k-g">0:00</b></div>
+   <div><span id="k-dl">Ø Arbeit pro Tag</span><b class="big" id="k-d">0:00</b></div>
+  </div>
+  <p class="status" id="status">Deine Einträge werden nur auf diesem Gerät gespeichert.</p>
+ </div>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:clamp(24px,4vw,56px);padding-block:36px 44px}
+@media(max-width:820px){.main{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:28px;margin-bottom:14px}
+form{display:grid;gap:14px}
+label{display:grid;gap:4px;font-weight:600;font-size:14px}
+input{min-height:44px;padding:8px 12px;border:2px solid var(--line);border-radius:6px;background:var(--bg)}
+input:focus{border-color:var(--acc)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.hint{font-size:13px;color:var(--mute);margin:-6px 0 0}
+.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.msg{font-size:14px;min-height:1.4em;margin:0;color:var(--acc);font-weight:600}
+.legend{display:flex;gap:18px;font-size:14px;color:var(--mute);margin:-6px 0 12px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-inline-end:6px;vertical-align:-1px}
+.rows{display:grid;gap:4px}
+.row{display:grid;grid-template-columns:4.6em minmax(0,1fr) 5.2em;gap:10px;align-items:center;font-size:14px}
+.row span{color:var(--mute)}
+.row b{text-align:end;font-variant-numeric:tabular-nums}
+.bar{display:flex;height:20px;background:var(--card);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%}
+.ia{background:var(--acc)}.if{background:var(--drv)}
+.row.today span{color:var(--ink);font-weight:600}
+.dense .bar{height:12px}.dense .row{font-size:13px}
+</style>
+<main class="wrap main">
+ <section aria-labelledby="h-form">
+  <h2 id="h-form">Eintragen</h2>
+  <form id="f" novalidate>
+   <label>Datum<input type="date" id="datum" required></label>
+   <div class="two">
+    <label>Arbeitszeit<input id="arbeit" inputmode="decimal" placeholder="7:30" autocomplete="off"></label>
+    <label>Fahrzeit<input id="fahrt" inputmode="decimal" placeholder="0:45" autocomplete="off"></label>
+   </div>
+   <p class="hint">Stunden als 7:30 oder 7,5 eingeben. Mehrere Einträge am selben Tag werden addiert.</p>
+   <label>Notiz (optional)<input id="notiz" maxlength="120" placeholder="z. B. Kunde Erfurt" autocomplete="off"></label>
+   <div class="btns">
+    <button class="primary" id="save" type="submit">Speichern</button>
+    <button id="cancel" type="button" hidden>Abbrechen</button>
+   </div>
+   <p class="msg" id="msg" role="status"></p>
+  </form>
+ </section>
+ <section aria-labelledby="h-chart">
+  <h2 id="h-chart">Verlauf</h2>
+  <div class="legend"><span><i class="ia"></i>Arbeit</span><span><i class="if"></i>Fahrt</span></div>
+  <div class="rows" id="rows"></div>
+ </section>
+</main>
+
+<style>
+.avg{background:var(--acc);color:#fff;padding:40px 0 44px}
+.avg h2{color:#fff}
+.avg p.sub{color:#ffd9dc;margin:-6px 0 22px;font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+@media(max-width:820px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cards h3{margin:0 0 6px;font-size:15px;color:#0d0d0d;text-transform:none}
+.cards>div{border-top:3px solid #0d0d0d;padding-top:8px}
+.cards .big{font-size:clamp(32px,5vw,46px);display:block}
+.cards small{display:block;font-size:13px;color:#ffd9dc}
+.cards .f{font-size:17px;font-weight:600;margin-top:4px}
+</style>
+<section class="avg" aria-labelledby="h-avg">
+ <div class="wrap">
+  <h2 id="h-avg">Durchschnitte</h2>
+  <p class="sub">Über alle erfassten Zeiträume. Gezählt werden nur Wochen, Monate und Jahre, in denen mindestens ein Eintrag steht.</p>
+  <div class="cards" id="cards"></div>
+ </div>
+</section>
+
+<style>
+.list{padding-block:40px 60px}
+.lhead{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:end;margin-bottom:12px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:start;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n{font-variant-numeric:tabular-nums}
+td.act{text-align:end;white-space:nowrap}
+td.act button{min-height:36px;padding:0 10px;font-size:14px;border-width:1px;margin-inline-start:4px}
+td.act button.warn{background:var(--acc);border-color:var(--acc);color:#fff}
+.empty{color:var(--mute);padding:18px 0}
+.imp span{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid currentColor;border-radius:6px;font-weight:600;font-size:16px;cursor:pointer}
+.imp:focus-within span{outline:3px solid var(--acc);outline-offset:2px}
+textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,monospace;margin-top:10px;padding:8px;border:2px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+</style>
+<section class="wrap list" aria-labelledby="h-list">
+ <div class="lhead">
+  <h2 id="h-list" style="margin:0">Einträge im Zeitraum</h2>
+  <div class="btns"><button id="csv" type="button">Sicherung als CSV kopieren</button><label class="imp"><input type="file" id="imp" accept=".csv,text/csv,text/plain" hidden><span>CSV importieren</span></label></div>
+ </div>
+ <div id="list"></div>
+ <div id="csvbox"></div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fmt=m=>{m=Math.round(m||0);return Math.floor(m/60)+':'+pad(m%60)};
+const parseDur=v=>{v=String(v||'').trim().replace(',','.');if(!v)return 0;let r;if(v.includes(':')){const[h,m]=v.split(':');r=(Number(h)||0)*60+(Number(m)||0);if(isNaN(Number(h))||isNaN(Number(m)))r=NaN}else r=Math.round(parseFloat(v)*60);return isNaN(r)||r<0||r>24*60?NaN:r};
+const MON=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+const MONL=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const WD=['Mo','Di','Mi','Do','Fr','Sa','So'];
+const monday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+const isoWeek=d=>{const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);const y=t.getUTCFullYear();return[y,Math.ceil(((t-Date.UTC(y,0,1))/864e5+1)/7)]};
+const newId=()=>'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+const LK='zeiterfassung-v1';
+const loadLocal=()=>{try{const a=JSON.parse(localStorage.getItem(LK)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}};
+const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify([...entries.values()]))}catch(e){}};
+const clean=x=>({id:String(x.id),datum:String(x.datum||''),arbeit:Number(x.arbeit)||0,fahrt:Number(x.fahrt)||0,notiz:String(x.notiz||''),ts:Number(x.ts)||0});
+
+let entries=new Map(loadLocal().map(x=>[x.id,clean(x)]));
+let view='woche',anchor=new Date(),editId=null,armed=null;
+const setStatus=t=>{$('#status').textContent=t};
+
+function range(){
+ const a=anchor;let s,e,label;
+ if(view==='woche'){s=monday(a);e=new Date(s);e.setDate(e.getDate()+7);const l=new Date(e);l.setDate(l.getDate()-1);label='KW '+isoWeek(s)[1]+' · '+s.getDate()+'.'+(s.getMonth()+1)+'. – '+l.getDate()+'.'+(l.getMonth()+1)+'.'+l.getFullYear()}
+ else if(view==='monat'){s=new Date(a.getFullYear(),a.getMonth(),1);e=new Date(a.getFullYear(),a.getMonth()+1,1);label=MONL[s.getMonth()]+' '+s.getFullYear()}
+ else{s=new Date(a.getFullYear(),0,1);e=new Date(a.getFullYear()+1,0,1);label=String(s.getFullYear())}
+ return{s,e,label,S:ymd(s),E:ymd(e)};
+}
+function shift(dir){
+ const a=new Date(anchor);
+ if(view==='woche')a.setDate(a.getDate()+7*dir);
+ else if(view==='monat'){a.setDate(1);a.setMonth(a.getMonth()+dir)}
+ else a.setFullYear(a.getFullYear()+dir);
+ anchor=a;render();
+}
+function groups(key){
+ const g=new Map();
+ for(const e of entries.values()){if(!e.datum)continue;const k=key(pd(e.datum));const o=g.get(k)||{a:0,f:0};o.a+=e.arbeit;o.f+=e.fahrt;g.set(k,o)}
+ let a=0,f=0;g.forEach(o=>{a+=o.a;f+=o.f});const n=g.size;
+ return{n,a:n?a/n:0,f:n?f/n:0};
+}
+
+function render(){
+ const r=range(),today=ymd(new Date());
+ $('#lbl').textContent=r.label;
+ document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
+ const inR=[...entries.values()].filter(e=>e.datum>=r.S&&e.datum<r.E).sort((x,y)=>y.datum.localeCompare(x.datum)||y.ts-x.ts);
+ let A=0,F=0;const days=new Set();inR.forEach(e=>{A+=e.arbeit;F+=e.fahrt;if(e.arbeit>0)days.add(e.datum)});
+ $('#k-a').textContent=fmt(A);$('#k-f').textContent=fmt(F);$('#k-g').textContent=fmt(A+F);
+ $('#k-d').textContent=fmt(days.size?A/days.size:0);
+ $('#k-dl').textContent='Ø Arbeit pro Arbeitstag ('+days.size+')';
+
+ // Balken
+ let b=[];
+ if(view==='woche'){for(let i=0;i<7;i++){const d=new Date(r.s);d.setDate(d.getDate()+i);const k=ymd(d);b.push({l:WD[i]+' '+d.getDate()+'.',m:x=>x.datum===k,t:k===today})}}
+ else if(view==='monat'){const n=new Date(r.s.getFullYear(),r.s.getMonth()+1,0).getDate();for(let i=1;i<=n;i++){const d=new Date(r.s.getFullYear(),r.s.getMonth(),i);const k=ymd(d);b.push({l:WD[(d.getDay()+6)%7]+' '+i+'.',m:x=>x.datum===k,t:k===today})}}
+ else{for(let i=0;i<12;i++){const p=r.s.getFullYear()+'-'+pad(i+1);b.push({l:MON[i],m:x=>x.datum.startsWith(p),t:today.startsWith(p)})}}
+ b.forEach(x=>{x.a=0;x.f=0;inR.forEach(e=>{if(x.m(e)){x.a+=e.arbeit;x.f+=e.fahrt}})});
+ const max=Math.max(1,...b.map(x=>x.a+x.f));
+ const rows=$('#rows');rows.classList.toggle('dense',view==='monat');
+ rows.innerHTML=b.map(x=>`<div class="row${x.t?' today':''}"><span>${esc(x.l)}</span><div class="bar" title="Arbeit ${fmt(x.a)} · Fahrt ${fmt(x.f)}"><i class="ia" style="width:${x.a/max*100}%"></i><i class="if" style="width:${x.f/max*100}%"></i></div><b>${x.a+x.f?fmt(x.a+x.f):'–'}</b></div>`).join('');
+
+ // Durchschnitte
+ const w=groups(d=>isoWeek(d).join('-')),mo=groups(d=>d.getFullYear()+'-'+d.getMonth()),y=groups(d=>d.getFullYear()),t=groups(d=>ymd(d));
+ const card=(h,o,unit)=>`<div><h3>${h}</h3><b class="big">${fmt(o.a)}</b><small>Arbeit pro ${unit}</small><div class="f">${fmt(o.f)} Fahrt</div><small>aus ${o.n} ${o.n===1?unit:unit+(unit==='Monat'||unit==='Tag'?'en':unit==='Jahr'?'en':'n')} </small></div>`;
+ $('#cards').innerHTML=[card('Wochenschnitt',w,'Woche'),card('Monatsschnitt',mo,'Monat'),card('Jahresschnitt',y,'Jahr'),card('Tagesschnitt',t,'Tag')].join('');
+
+ // Liste
+ const L=$('#list');
+ if(!inR.length){L.innerHTML='<p class="empty">Keine Einträge in diesem Zeitraum.</p>'}
+ else L.innerHTML=`<table class="stack"><thead><tr><th>Datum</th><th>Arbeit</th><th>Fahrt</th><th>Notiz</th><th></th></tr></thead><tbody>${inR.map(e=>{const d=pd(e.datum);return`<tr><td>${WD[(d.getDay()+6)%7]}, ${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}</td><td class="n">${fmt(e.arbeit)}</td><td class="n">${fmt(e.fahrt)}</td><td>${esc(e.notiz)}</td><td class="act"><button data-ed="${esc(e.id)}">Bearbeiten</button><button data-del="${esc(e.id)}" class="${armed===e.id?'warn':''}">${armed===e.id?'Wirklich löschen?':'Löschen'}</button></td></tr>`}).join('')}</tbody></table>`;
+}
+
+async function put(e){
+ entries.set(e.id,e);render();
+ saveLocal();
+}
+async function remove(id){
+ entries.delete(id);render();
+ saveLocal();
+}
+function resetForm(){editId=null;$('#arbeit').value='';$('#fahrt').value='';$('#notiz').value='';$('#save').textContent='Speichern';$('#cancel').hidden=true}
+
+$('#datum').value=ymd(new Date());
+$('#f').addEventListener('submit',ev=>{
+ ev.preventDefault();
+ const datum=$('#datum').value,a=parseDur($('#arbeit').value),f=parseDur($('#fahrt').value);
+ const msg=$('#msg');
+ if(!datum){msg.textContent='Bitte ein Datum wählen.';return}
+ if(isNaN(a)||isNaN(f)){msg.textContent='Zeit bitte als 7:30 oder 7,5 eingeben (max. 24 h).';return}
+ if(!a&&!f){msg.textContent='Bitte Arbeits- oder Fahrzeit eintragen.';return}
+ const old=editId&&entries.get(editId);
+ put({id:editId||newId(),datum,arbeit:a,fahrt:f,notiz:$('#notiz').value.trim().slice(0,120),ts:old?old.ts:Date.now()});
+ msg.textContent=(old?'Geändert: ':'Gespeichert: ')+fmt(a)+' Arbeit, '+fmt(f)+' Fahrt';
+ anchor=pd(datum);resetForm();render();$('#arbeit').focus();
+});
+$('#cancel').addEventListener('click',()=>{resetForm();$('#msg').textContent=''});
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.v;render()}));
+$('#prev').addEventListener('click',()=>shift(-1));
+$('#next').addEventListener('click',()=>shift(1));
+$('#heute').addEventListener('click',()=>{anchor=new Date();render()});
+$('#list').addEventListener('click',ev=>{
+ const ed=ev.target.closest('[data-ed]'),dl=ev.target.closest('[data-del]');
+ if(ed){const e=entries.get(ed.dataset.ed);if(!e)return;editId=e.id;$('#datum').value=e.datum;$('#arbeit').value=e.arbeit?fmt(e.arbeit):'';$('#fahrt').value=e.fahrt?fmt(e.fahrt):'';$('#notiz').value=e.notiz;$('#save').textContent='Änderung speichern';$('#cancel').hidden=false;$('#msg').textContent='';$('#h-form').scrollIntoView({behavior:'smooth'});$('#arbeit').focus({preventScroll:true})}
+ if(dl){const id=dl.dataset.del;if(armed===id){armed=null;remove(id)}else{armed=id;render();setTimeout(()=>{if(armed===id){armed=null;render()}},4000)}}
+});
+$('#csv').addEventListener('click',async()=>{
+ const h=m=>(m/60).toFixed(2).replace('.',',');
+ const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+ const csv='Datum;Arbeit (h);Fahrt (h);Notiz\n'+[...entries.values()].sort((x,y)=>x.datum.localeCompare(y.datum)).map(e=>[e.datum,h(e.arbeit),h(e.fahrt),q(e.notiz)].join(';')).join('\n');
+ const box=$('#csvbox');
+ try{await navigator.clipboard.writeText(csv);box.innerHTML='<p class="msg">CSV kopiert – zum Sichern z. B. in eine Notiz oder Excel einfügen.</p>'}
+ catch(e){box.innerHTML='<p class="msg">Kopieren nicht möglich – Text unten markieren und kopieren:</p><textarea readonly></textarea>';box.querySelector('textarea').value=csv}
+});
+
+render();
+
+$('#imp').addEventListener('change',async ev=>{
+ const file=ev.target.files[0];if(!file)return;const box=$('#csvbox');
+ try{
+  const txt=await file.text();let n=0;
+  const have=new Set([...entries.values()].map(e=>e.datum+'|'+e.arbeit+'|'+e.fahrt+'|'+e.notiz));
+  txt.split(/\r?\n/).slice(1).forEach(line=>{
+   if(!line.trim())return;const m=line.match(/^(\d{4}-\d{2}-\d{2});([^;]*);([^;]*);?(.*)$/);if(!m)return;
+   const h=v=>Math.round((parseFloat(String(v).replace(',','.'))||0)*60);
+   let notiz=m[4].trim();if(notiz.startsWith('"')&&notiz.endsWith('"'))notiz=notiz.slice(1,-1).replace(/""/g,'"');
+   const e={id:newId(),datum:m[1],arbeit:h(m[2]),fahrt:h(m[3]),notiz:notiz.slice(0,120),ts:Date.now()+n};
+   const k=e.datum+'|'+e.arbeit+'|'+e.fahrt+'|'+e.notiz;if(have.has(k))return;have.add(k);entries.set(e.id,e);n++;
+  });
+  saveLocal();render();box.innerHTML='';const p=document.createElement('p');p.className='msg';p.textContent=n+' Einträge importiert (doppelte übersprungen).';box.appendChild(p);
+ }catch(e){box.innerHTML='<p class="msg">Datei konnte nicht gelesen werden.</p>'}
+ ev.target.value='';
+});
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+
+}
+</script>
+</body>
+</html>
